@@ -55,12 +55,10 @@ tshark -i <tap> -Y "diam || gtpv2 || s1ap" -w lte-window.pcap
 # Origin-Host suffix (e.g. "-sec-test"), so ops can grep it out of any log
 ```
 
-Evidence discipline matters as much as safety. Capture the full trace per test, correlate sent with answered, and preserve the routing path so a finding names the gap plus the element and interface where policy should have applied. The payoff: a finding backed by a replayable trace gets fixed; a claim without a trace gets debated. The trace is the difference between a finding and an opinion.
-
+Evidence discipline matters as much as safety. Capture the full trace per test, correlate sent with answered, and preserve the routing path so a finding names the gap plus the element and interface where policy should have applied. The payoff: a finding backed by a replayable trace gets fixed; a claim without a trace gets debated. 
 ## The arithmetic of vector theft and fleet exposure
 
-Honest numbers size the risk better than adjectives. EPS-AKA hands out authentication vectors (RAND, AUTN, XRES, K_asme) in batches -- the MME requests one at a time, but nothing stops a compromised node harvesting vectors through repeated AIR requests; each vector fully answers one run of the subscriber's authentication challenge: raw material for impersonation research, not a reusable credential, but close enough to the boundary that per-peer AIR volume monitoring is a control, not a nicety. The fleet arithmetic is blunter: a mid-size operator runs thousands of sites; at fifteen minutes per element to check SNMP community and local-admin hygiene, a manual audit is 250 to 5,000 hours -- exactly why one shared credential happens: not negligence, but per-site administration without automation. Inverted, the same arithmetic cuts the defender's way: automated per-site provisioning and certificate-based device identity collapse the audit to a query. The update-location math carries over at LTE speeds: one sustained foreign-origin ULR per second is 86,400 location datapoints a day on the chosen subscriber, against an OTP window in minutes -- the timing asymmetry between execution and detection latency is the whole argument for per-peer Diameter baselines.
-
+Honest numbers size the risk better than adjectives. Inverted, the same arithmetic cuts the defender's way: automated per-site provisioning and certificate-based device identity collapse the audit to a query. 
 ## Where assessments go blind
 
 The air interface still has real issues in scope: IMSI catchers exploit LTE's un-encrypted initial Identity Request before ciphering -- the exact gap 5G's SUCI closes -- and tracking-area location inference remains workable. These are geometry-dependent, but "LTE fixed the fake base station problem" is a claim I have disproven with commercial hardware.
@@ -73,8 +71,7 @@ Failure in LTE testing is expensive to misread: the wrong recovery is a false cl
 
 For defenders, the telemetry that survives when attacks succeed: Diameter edge logs keyed by Origin-Host/Realm with per-peer baselines (a foreign MME asking Update-Location for a subscriber with no roaming relationship), GTP-C session-establishment anomalies on S8/S10, eNB credential-change audit trails, S1AP paging/mobility anomalies by tracking area. One pattern recurred across my EPC assessments more than any exotic message: the management plane of the most sensitive elements shared a routing domain with the least monitored part of the network, and the diagram said otherwise. Trust the routing table over the diagram, every time.
 
-LTE's security is decided not by EPS-AKA's strength but by who is authorized to send which message to your core. Assess the authorization layer with well-formed messages, and assume every interface is reachable by whoever your peers trust.
-
+LTE's security is decided not by EPS-AKA's strength but by who is authorized to send which message to your core. 
 
 ## The dialectic: protocol testing or architecture testing
 
@@ -110,6 +107,23 @@ In prose: per-peer ULR monitoring keyed by Origin-Host/Realm against the roaming
 ## What I would hunt next
 
 The review closes with a queue, each item one quiet session. First, the O&M zone inventory from the routing tables of every core element -- not the diagram: wherever the least monitored segment meets the most sensitive element is where the next review starts, and the answer differs from the architecture deck more often than anyone admits. Second, the vendor remote-access census: every OEM support tunnel, its termination point, who can open it -- support channels are the standing exception every segmentation claim contains. Third, the eNB credential-architecture pilot: per-site credentials on the ten most exposed sites, then measure the operational friction -- the argument that kills credential architecture is always "operationally inconvenient," and a measured pilot answers it with data. Fourth, GTP-C PLMN-scope verification on S8: cooperative Create Session probes from the test range against both interconnects -- the canonical under-implementation is checkable in one window. Fifth, the DPI replay: feed the captured traces to the firewall's detection mode and confirm it alarms on the marked ULR -- most operators have never verified their own product against their own traffic, and the ones who do are consistently surprised. Each item produces one artifact the client keeps, none touches live subscriber state, and all five run on the assessment's principle: trust the routing table, test the authorization layer, let the trace do the arguing.
+
+## Proof of concept
+
+`v5-poc/lte-security-assessment-poc.py` is the two-interconnect ledger as code: it reads a Diameter message log and a routing-table export and fires the three findings the playbook prices highest -- per-peer AIR bursts signaling vector harvesting, Update-Location requests from peers with no roaming relationship, and a management-zone route to the HSS that skips the DEA. On the selftest fixture it exits 0 with:
+
+```
+[AIR-BURST]  peer mme-foreign-02: 8 AIR in 60s for 1 IMSI (baseline 2)
+[ULR-NO-ROAM] ULR from peer mme-foreign-02 for IMSI 999999999999999 -- no roaming relationship
+[MGMT-REACH] 10.40.0.0/21 (O&M) routes to 10.9.1.10:3868 (HSS) -- no DEA in path
+verdict: 3 findings; trust the routing table over the diagram
+```
+
+Point it at a real S6a export plus `ip route` output from any core element and the same three checks run.
+
+## The lab
+
+`v5-lab/lte-security-assessment-lab.yml` stands up four freeDiameter peers in docker -- HSS, an in-scope MME, a foreign MME, and the DEA edge agent. Lab exercises: harvest AIRs from the foreign peer, send an out-of-scope ULR, then attach the foreign netns to the O&M subnet so its route bypasses the DEA. The POC fires on each; fix the route and the baseline, re-run, expect zero findings.
 
 ---
 
