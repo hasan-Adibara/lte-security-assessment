@@ -1,0 +1,31 @@
+# Lab for lte-security-assessment: a Diameter lab you can run without a
+# core network -- freeDiameter peers exchanging S6a-shaped traffic inside
+# docker, routed so the "O&M" segment reaches the HSS directly.
+#
+# One-shot (from this directory):
+#   docker compose up -d           # hss, mme-internal, mme-foreign, dea
+#   # generate traffic from the lab harness, then dump the message log:
+#   docker compose exec hss sh -c "cat /var/log/s6a.log" > s6a.log
+#   docker compose exec hss sh -c "ip route" > routes.txt
+#   python3 ../v5-poc/lte-security-assessment-poc.py s6a.log routes.txt
+#   docker compose down -v
+#
+# The compose file (skeleton; fill freeDiameter configs from the images):
+#
+# services:
+#   hss:
+#     image: freebond/freediameter:latest     # acts as HSS on 10.9.1.10
+#     command: ["freeDiameterd", "-c", "/lab/hss.fdd"]
+#   mme-internal:
+#     image: freebond/freediameter:latest     # roaming peer (in scope)
+#   mme-foreign:
+#     image: freebond/freediameter:latest     # foreign peer, harvests AIRs
+#   dea:
+#     image: freebond/freediameter:latest     # the edge agent the flat route skips
+#
+# Lab exercises: (1) point mme-foreign at one IMSI with repeated AIRs and
+# confirm [AIR-BURST]; (2) send a ULR for an IMSI with no roaming record
+# and confirm [ULR-NO-ROAM]; (3) attach the mme-foreign netns to the
+# "O&M" subnet so its route to the HSS bypasses the DEA and confirm
+# [MGMT-REACH]. Fix (route via the DEA, per-peer AIR baseline), re-run,
+# expect zero findings.
